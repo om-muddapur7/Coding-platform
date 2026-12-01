@@ -17,22 +17,10 @@ type JudgeResult = {
 
 const sourceLimit = 24000;
 const stdinLimit = 8000;
-const wandboxCompilers: Record<Language, string> = {
-  js: "nodejs-20.17.0",
-  py: "cpython-3.14.10",
-  "c++": "gcc-13.2.0",
-  c: "gcc-13.2.0-c",
-  java: "openjdk-jdk-21+35",
-  ts: "typescript-5.6.2",
-  bash: "bash",
-  lua: "lua-5.4.7",
-  ruby: "ruby-3.4.9",
-  php: "php-8.3.12",
-};
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const securityHeaders = {
-  "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+  "Content-Security-Policy": "default-src 'self'; connect-src 'self' https://wandbox.org; object-src 'none'; base-uri 'none'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
 };
@@ -94,7 +82,7 @@ async function readJson(message: Request | Response, maxBytes: number) {
 
 type Program = { language: Language; code: string; stdin: string };
 
-async function run(request: Request, base: URL | null, env: Environment) {
+async function run(request: Request, base: URL, env: Environment) {
   if (request.headers.get("Origin") !== new URL(request.url).origin) {
     return json({ error: "This request must come from the coding workspace." }, 403);
   }
@@ -113,45 +101,7 @@ async function run(request: Request, base: URL | null, env: Environment) {
     || typeof input.stdin !== "string" || input.stdin.length > stdinLimit) {
     return json({ error: "Choose a supported language and enter code within the editor limits." }, 400);
   }
-  return base ? runJudge0(input, base, env) : runWandbox(input);
-}
-
-function previewOutput(value: unknown) {
-  if (typeof value !== "string") return "";
-  return value.length > 33000 ? value.slice(0, 33000) + "\n[Output truncated]" : value;
-}
-
-async function runWandbox(program: Program) {
-  const signal = AbortSignal.timeout(35000);
-  try {
-    const response = await fetch("https://wandbox.org/api/compile.json", {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      signal,
-      redirect: "error",
-      body: JSON.stringify({
-        compiler: wandboxCompilers[program.language],
-        code: program.code,
-        stdin: program.stdin,
-        save: false,
-      }),
-    });
-    if (response.status === 429) return json({ error: "Wandbox is busy. Wait a moment and retry." }, 429);
-    if (!response.ok) throw new Error("Submission failed");
-    const result = await readJson(response, 1200000);
-    if (!result || (typeof result.status !== "string" && !result.signal)) throw new Error("Missing status");
-    const success = result.status === "0" && !result.signal;
-    return json({
-      status: success ? "Completed" : result.signal ? "Stopped" : "Failed",
-      success,
-      stdout: previewOutput(result.program_output),
-      stderr: [success ? null : result.compiler_output, result.compiler_error, result.program_error, result.signal]
-        .map(previewOutput).filter(Boolean).join("\n"),
-      time: null,
-    });
-  } catch {
-    return runnerFailure(signal);
-  }
+  return runJudge0(input, base, env);
 }
 
 function runnerFailure(signal: AbortSignal) {
@@ -231,7 +181,7 @@ export default {
     }
     if (pathname === "/api/run" && request.method === "POST") {
       if (!identity) return json({ error: "Sign in to run code." }, 401);
-      if (!ready) return json({ error: "The execution service is awaiting setup." }, 503);
+      if (!base) return json({ error: "This server requires a Judge0 endpoint for API execution." }, 503);
       return run(request, base, env);
     }
 

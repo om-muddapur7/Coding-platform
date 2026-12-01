@@ -2,9 +2,21 @@ import "./index.css";
 import { useEffect, useRef, useState } from "react";
 import { Braces, ChevronDown, CircleCheck, Code2, Keyboard, LogIn, LogOut, Play, RotateCcw, Terminal, TriangleAlert } from "lucide-react";
 import { languageKeys, languages, type Language } from "./languages";
+import { runWandbox, type RunResult } from "./wandbox";
 
 type Session = { user: { email: string | null } | null; ready: boolean; provider: string | null };
-type RunResult = { status: string; success: boolean; stdout: string; stderr: string; time: string | null };
+
+async function runJudge0(language: Language, code: string, stdin: string): Promise<RunResult> {
+  const response = await fetch("/api/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ language, code, stdin }),
+    signal: AbortSignal.timeout(24_000),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Execution failed. Try again.");
+  return result;
+}
 
 function readDraft(language: Language) {
   try {
@@ -65,18 +77,11 @@ export function App() {
     setResult(null);
     setTab("output");
     try {
-      const response = await fetch("/api/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language, code, stdin }),
-        signal: AbortSignal.timeout(40_000),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Execution failed. Try again.");
+      const data = await (session.provider === "Wandbox" ? runWandbox : runJudge0)(language, code, stdin);
       setResult(data);
       if (!data.stdout && data.stderr) setTab("errors");
     } catch (problem) {
-      setError(problem instanceof Error && problem.name !== "TimeoutError" && problem.name !== "SyntaxError"
+      setError(problem instanceof Error && problem.name === "Error"
         ? problem.message : "The runner did not respond. Try again.");
     } finally {
       running.current = false;
