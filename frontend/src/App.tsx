@@ -1,139 +1,193 @@
 import "./index.css";
-import { Button } from "./components/ui/button";
-import axios from "axios";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Braces, ChevronDown, CircleCheck, Code2, Keyboard, LogIn, LogOut, Play, RotateCcw, Terminal, TriangleAlert } from "lucide-react";
+import { languageKeys, languages, type Language } from "./languages";
 
-const BACKEND_URL = "http://localhost:8000";
+type Session = { user: { email: string | null } | null; ready: boolean; provider: string | null };
+type RunResult = { status: string; success: boolean; stdout: string; stderr: string; time: string | null };
+
+function readDraft(language: Language) {
+  try {
+    return localStorage.getItem(`code-runner:draft:${language}`) ?? languages[language].sample;
+  } catch {
+    return languages[language].sample;
+  }
+}
+
+function saveDraft(language: Language, value: string) {
+  try {
+    localStorage.setItem(`code-runner:draft:${language}`, value);
+  } catch {
+    // The current editor contents are still kept in memory.
+  }
+}
 
 export function App() {
-	const textAreaRef = useRef<HTMLTextAreaElement>(null);
+  const [language, setLanguage] = useState<Language>("js");
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(
+    languageKeys.map((key) => [key, readDraft(key)]),
+  ) as Record<Language, string>);
+  const [stdin, setStdin] = useState("");
+  const [session, setSession] = useState<Session | null>(null);
+  const [sessionError, setSessionError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState<"output" | "errors">("output");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const lineNumbers = useRef<HTMLDivElement>(null);
+  const running = useRef(false);
+  const code = drafts[language];
+  const lines = code.split("\n").length;
 
-	const [status, setStatus] = useState("");
-	const [output, setOutput] = useState("");
-	const [selectedLanguage, setSelectedlanguage] = useState("c++");
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/session", { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Session unavailable");
+        return response.json();
+      })
+      .then(setSession)
+      .catch(() => { if (!controller.signal.aborted) setSessionError(true); });
+    return () => controller.abort();
+  }, []);
 
-	async function pollBackend(submissionId: string) {
-		const response = await axios.get(
-			`${BACKEND_URL}/submission/${submissionId}`,
-		);
+  function updateCode(value: string) {
+    setDrafts((previous) => ({ ...previous, [language]: value }));
+    saveDraft(language, value);
+  }
 
-		if (response.data.submission.status !== "Processing") {
-			setStatus(response.data.submission.status);
-			setOutput(response.data.submission.output);
-		} else {
-			await new Promise((r) => setTimeout(r, 3000));
-			return pollBackend(submissionId);
-		}
-	}
+  async function runCode() {
+    if (running.current || !session?.user || !session.ready || !code.trim()) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    setResult(null);
+    setTab("output");
+    try {
+      const response = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language, code, stdin }),
+        signal: AbortSignal.timeout(40_000),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Execution failed. Try again.");
+      setResult(data);
+      if (!data.stdout && data.stderr) setTab("errors");
+    } catch (problem) {
+      setError(problem instanceof Error && problem.name !== "TimeoutError" && problem.name !== "SyntaxError"
+        ? problem.message : "The runner did not respond. Try again.");
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
 
-	return (
-		<div className="min-h-screen bg-gray-100 p-6">
-			<div className="mx-auto max-w-7xl">
-				<h1 className="text-3xl font-bold text-gray-800 mb-6">
-					Online Code Runner
-				</h1>
+  const output = result?.[tab === "output" ? "stdout" : "stderr"];
+  const canRun = Boolean(session?.user && session.ready && code.trim() && !busy);
 
-				<div className="grid grid-cols-2 gap-6">
-					{/* Code Editor */}
-					<div className="bg-white rounded-xl shadow-lg border">
-						<div className="flex items-center justify-between border-b px-5 py-4">
-							<div>
-								<h2 className="text-xl font-semibold">Code Editor</h2>
-								<p className="text-sm text-gray-500">
-									Write your solution below
-								</p>
-							</div>
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <a className="brand" href="/"><span className="brand-icon"><Code2 size={21} /></span>Code Runner</a>
+          {session?.user ? <div className="account">
+            {session.user.email && <span title={session.user.email}>{session.user.email}</span>}
+            <a className="button secondary" href="/signout-with-chatgpt?return_to=%2F" target="_top"><LogOut size={15} /> Sign out</a>
+          </div> : <a className="button secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top"><LogIn size={16} /> Sign in</a>}
+        </div>
+      </header>
 
-							<div className="flex gap-2">
-								<Button
-									variant={selectedLanguage === "c++" ? "default" : "outline"}
-									onClick={() => setSelectedlanguage("c++")}
-								>
-									C++
-								</Button>
+      <main>
+        <div className="intro">
+          <h1>Coding workspace</h1>
+          <p>Write, run, and test code in {languageKeys.length} languages.</p>
+        </div>
 
-								<Button
-									variant={selectedLanguage === "js" ? "default" : "outline"}
-									onClick={() => setSelectedlanguage("js")}
-								>
-									JavaScript
-								</Button>
+        <div className="workspace">
+          <section className="panel editor-panel" aria-labelledby="editor-heading">
+            <div className="panel-header">
+              <h2 id="editor-heading"><Braces size={18} /> Editor</h2>
+              <div className="select-wrap">
+                <select aria-label="Programming language" value={language} disabled={busy}
+                  onChange={(event) => {
+                    setLanguage(event.target.value as Language);
+                    setResult(null);
+                    setError("");
+                    setTab("output");
+                  }}>
+                  {languageKeys.map((key) => <option key={key} value={key}>{languages[key].name}</option>)}
+                </select>
+                <ChevronDown size={15} aria-hidden="true" />
+              </div>
+            </div>
+            <div className="filebar"><span><span className="file-dot" />{languages[language].file}</span></div>
+            <div className="editor-surface">
+              <div className="line-numbers" aria-hidden="true" ref={lineNumbers}>
+                {Array.from({ length: lines }, (_, index) => <div key={index}>{index + 1}</div>)}
+              </div>
+              <textarea aria-label="Source code" ref={editor} value={code} maxLength={24000} spellCheck={false}
+                autoCorrect="off" autoCapitalize="off" wrap="off" onChange={(event) => updateCode(event.target.value)}
+                onScroll={(event) => { if (lineNumbers.current) lineNumbers.current.scrollTop = event.currentTarget.scrollTop; }}
+                onKeyDown={(event) => {
+                  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                    event.preventDefault();
+                    void runCode();
+                  }
+                }} />
+            </div>
+            <div className="editor-footer">
+              <button className="button quiet" disabled={busy || code === languages[language].sample}
+                onClick={() => {
+                  if (window.confirm("Replace this draft with the starter code?")) {
+                    updateCode(languages[language].sample);
+                    editor.current?.focus();
+                  }
+                }}><RotateCcw size={15} /> Reset code</button>
+              <div className="run-actions">
+                <span className="shortcut"><Keyboard size={16} /> <kbd>Ctrl / ⌘ + Enter</kbd></span>
+                <button className="button primary" disabled={!canRun} onClick={() => void runCode()}><Play size={16} fill="currentColor" /> {busy ? "Running…" : "Run code"}</button>
+              </div>
+            </div>
+          </section>
 
-								<Button
-									variant={selectedLanguage === "py" ? "default" : "outline"}
-									onClick={() => setSelectedlanguage("py")}
-								>
-									Python
-								</Button>
-							</div>
-						</div>
+          <div className="side">
+            <section className="panel output-panel" aria-labelledby="console-heading">
+              <div className="panel-header">
+                <h2 id="console-heading"><Terminal size={18} /> Console</h2>
+                <span className={`status ${result?.success ? "success" : result || error ? "failure" : ""}`} aria-live="polite">
+                  <span />{busy ? "Running" : error ? "Error" : result?.status ?? "Idle"}
+                </span>
+              </div>
+              <div className="console-tabs" aria-label="Console streams">
+                <button aria-pressed={tab === "output"} onClick={() => setTab("output")}>Output</button>
+                <button aria-pressed={tab === "errors"} onClick={() => setTab("errors")}>Errors{result?.stderr && <span className="error-dot" />}</button>
+              </div>
+              <div className="console-body" aria-live="polite">
+                {output ? <pre>{output}</pre> : <div className="empty">
+                  <span className="empty-icon">{error ? <TriangleAlert size={23} /> : result ? <CircleCheck size={23} /> : <Terminal size={23} />}</span>
+                  <strong>{error ? "Couldn’t run this program" : busy ? "Waiting for the runner" : result ? (tab === "output" ? "No output" : "No errors") : "No output yet"}</strong>
+                  <p>{error || (busy ? "Your program is in the execution queue." : result ? "This stream is empty." : "Run your code to see the result here.")}</p>
+                </div>}
+              </div>
+              <div className="console-footer">{result?.time != null ? `Execution time ${result.time} s` : "Standard output and errors"}</div>
+            </section>
 
-						<textarea
-							ref={textAreaRef}
-							spellCheck={false}
-							className="w-full h-[650px] p-5 resize-none outline-none font-mono text-sm bg-gray-50"
-							placeholder="// Write your code here..."
-						/>
+            <section className="panel input-panel">
+              <div className="panel-header"><h2><label htmlFor="stdin"><Keyboard size={18} /> Standard input</label></h2><span className="muted">Optional</span></div>
+              <textarea id="stdin" placeholder="Enter input for your program" value={stdin} maxLength={8000} spellCheck={false} onChange={(event) => setStdin(event.target.value)} />
+            </section>
+          </div>
+        </div>
 
-						<div className="flex justify-end p-5 border-t">
-							<Button
-								onClick={async () => {
-									setStatus("Processing");
-									setOutput("");
-
-									const response = await axios.post(
-										`${BACKEND_URL}/submission`,
-										{
-											code: textAreaRef.current!.value,
-											language: selectedLanguage,
-										},
-									);
-
-									await pollBackend(response.data.id);
-								}}
-							>
-								▶ Run Code
-							</Button>
-						</div>
-					</div>
-
-					{/* Terminal */}
-					<div className="bg-white rounded-xl shadow-lg border flex flex-col">
-						<div className="border-b px-5 py-4">
-							<h2 className="text-xl font-semibold">Console / Terminal</h2>
-							<p className="text-sm text-gray-500">Program execution result</p>
-						</div>
-
-						<div className="p-5">
-							<div className="mb-5">
-								<span className="font-semibold">Status :</span>
-
-								<span
-									className={`ml-3 rounded-full px-3 py-1 text-sm font-medium ${
-										status === "Success"
-											? "bg-green-100 text-green-700"
-											: status === "Failure"
-												? "bg-red-100 text-red-700"
-												: "bg-yellow-100 text-yellow-700"
-									}`}
-								>
-									{status || "Idle"}
-								</span>
-							</div>
-
-							<div>
-								<div className="font-semibold mb-2">Output</div>
-
-								<pre className="bg-black text-green-400 rounded-lg p-4 h-[560px] overflow-auto font-mono text-sm whitespace-pre-wrap">
-									{output || "Your program output will appear here..."}
-								</pre>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
-	);
+        <footer className="footer">
+          <span>Drafts are saved in this browser.</span>
+          <span role="status">{sessionError ? "Couldn’t load sign-in status." : session && !session.ready ? "Execution service is awaiting setup." : session && !session.user ? "Sign in to run code." : session ? `Runs send code and input to ${session.provider}.` : "Checking connection…"}</span>
+        </footer>
+      </main>
+    </div>
+  );
 }
 
 export default App;

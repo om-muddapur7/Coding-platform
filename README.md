@@ -1,238 +1,38 @@
-# 🚀 Online Code Runner
+# Code Runner
 
-A full-stack online code execution platform inspired by LeetCode that allows users to write, compile, execute, and view the output of code in multiple programming languages.
+Code Runner is a browser-based workspace for writing and testing small programs. The editor includes starter programs, browser-local drafts, custom standard input, separate output and error streams, and a keyboard shortcut to run code.
 
----
+The supported languages are JavaScript, Python, C++, C, Java, TypeScript, Go, Rust, Ruby, and PHP. The runner uses the Judge0 CE language IDs defined in `frontend/src/languages.ts`.
 
-## ✨ Features
+## Run locally
 
-* 📝 Interactive code editor
-* ⚡ Real-time code execution
-* 💻 Supports multiple languages
+Install [Bun](https://bun.sh/) and run:
 
-  * C++
-  * JavaScript
-  * Python
-* 📊 Submission status tracking
-* 📤 Asynchronous job processing using Redis
-* ⚙️ Background worker for code compilation and execution
-* 🗄️ Stores submissions in PostgreSQL using Prisma
-* 🔄 Live polling until execution completes
-* 🎨 Clean and responsive UI
-
----
-
-## 🛠️ Tech Stack
-
-### Frontend
-
-* React
-* TypeScript
-* Bun
-* Axios
-* Tailwind CSS
-* shadcn/ui
-
-### Backend
-
-* Node.js
-* Express
-* Prisma ORM
-* PostgreSQL (Neon)
-* Redis (Upstash)
-
-### Worker
-
-* Node.js
-* Redis Queue
-* Child Process API
-* g++
-* Python
-* Node Runtime
-
----
-
-## 🏗️ Architecture
-
-```text
-            User
-              │
-              ▼
-      React Frontend
-              │
-     POST /submission
-              │
-              ▼
-      Express Backend
-              │
-   Store Submission (Prisma)
-              │
-      Push Job to Redis
-              │
-              ▼
-        Redis Queue
-              │
-              ▼
-      Background Worker
-              │
-     Compile / Execute Code
-              │
-              ▼
-     Update PostgreSQL
-              │
-              ▼
-      Frontend Polling
-              │
-              ▼
-      Display Result
-```
-
----
-
-## 📁 Project Structure
-
-```text
-.
-├── frontend/
-│   ├── src/
-│   ├── components/
-│   └── App.tsx
-│
-├── backend/
-│   ├── prisma/
-│   ├── routes/
-│   ├── controllers/
-│   └── index.ts
-│
-├── worker/
-│   ├── code/
-│   ├── db.ts
-│   └── index.ts
-│
-└── README.md
-```
-
----
-
-## ⚙️ Installation
-
-### Clone the repository
-
-```bash
-git clone https://github.com/your-username/online-code-runner.git
-cd online-code-runner
-```
-
----
-
-### Backend
-
-```bash
-cd backend
-
-bun install
-
-bunx prisma generate
-
-bunx prisma migrate dev
-
-bun run index.ts
-```
-
----
-
-### Worker
-
-```bash
-cd worker
-
-bun install
-
-bun run index.ts
-```
-
----
-
-### Frontend
-
-```bash
+```sh
 cd frontend
-
-bun install
-
-bun dev
+bun install --frozen-lockfile
+bun run build-site.ts
+bun run preview-site.ts
 ```
 
----
+Open http://127.0.0.1:3000. Run the build again after editing source files. The local preview binds to loopback. To test live execution locally, set `LOCAL_RUNNER=1` before starting the preview. This switch simulates a signed-in user only in the loopback preview. Site sign-in and sign-out are available on the hosted version.
 
-## 🔑 Environment Variables
+## Hosting and execution
 
-### Backend
+The current deployment targets ChatGPT Sites. It serves the React build and same-origin API from `dist/server/index.js`. Sites handles account sign-in, and the API uses the platform-provided visitor identity for each execution request. This deployment is owner-private. Keep identity headers under the control of the hosting gateway if porting the API to a different host.
 
-```env
-DATABASE_URL=your_neon_database_url
+The private deployment uses [Wandbox](https://github.com/melpon/wandbox) by default. The application asks Wandbox to skip creating permalinks for runs. To use a dedicated Judge0 CE service instead, set the following values in the host's runtime environment. See [Judge0's API documentation](https://ce.judge0.com/) for provider options.
 
-REDIS_URL=your_upstash_redis_url
-```
+| Setting | Purpose |
+| --- | --- |
+| `JUDGE0_URL` | HTTPS base URL for your Judge0 CE provider |
+| `JUDGE0_TOKEN` | Server-side token for a self-hosted Judge0 instance, if required |
+| `JUDGE0_RAPIDAPI_KEY` | Server-side key when using Judge0 CE through RapidAPI |
 
----
+The Worker sends each run's source and standard input to the configured provider. The Worker bounds request and response sizes and the total request time. It requests disabled networking when using Judge0. Drafts stay in the current browser.
 
-## Supported Languages
-
-| Language   | Compiler / Runtime |
-| ---------- | ------------------ |
-| C++        | g++                |
-| JavaScript | Node.js            |
-| Python     | Python             |
-
----
-
-## Workflow
-
-1. User writes code.
-2. Frontend sends the code to the backend.
-3. Backend creates a submission record.
-4. Submission is pushed into Redis.
-5. Worker consumes the job.
-6. Worker compiles (if required) and executes the program.
-7. Output and status are stored in PostgreSQL.
-8. Frontend continuously polls until execution completes.
-9. Output is displayed in the terminal panel.
-
----
-
-## Future Improvements
-
-* Docker-based sandboxing
-* Time Limit Exceeded (TLE)
-* Memory Limit Exceeded (MLE)
-* Runtime Error detection
-* Custom test cases
-* Multiple file support
-* User authentication
-* Submission history
-* Leaderboard
-* Code templates
-* Syntax highlighting with Monaco Editor
-* Judge against hidden test cases
-
----
-
-## Screenshots
-
-<img width="1752" height="891" alt="image" src="https://github.com/user-attachments/assets/d1681777-d2ce-4070-a33a-9836b87bbdf4" />
-
-
----
-
-## License
-
-This project is licensed under the MIT License.
-
----
+The original Express API, Prisma database, and Redis worker remain in the repository under `backend/` and `worker/` for reference. The hosted build does not run them. The original worker launches submitted code directly on its machine and is unsuitable for hosting untrusted submissions.
 
 ## Author
 
-**Om Muddapur**
-
-If you found this project helpful, consider giving it a ⭐ on GitHub.
+Om Muddapur
