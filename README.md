@@ -2,7 +2,7 @@
 
 Code Runner is a browser-based workspace for writing and testing small programs. The editor includes starter programs, browser-local drafts, custom standard input, separate output and error streams, and a keyboard shortcut to run code.
 
-The supported languages are JavaScript, Python, C++, C, Java, TypeScript, Go, Rust, Ruby, and PHP. The runner uses the Judge0 CE language IDs defined in `frontend/src/languages.ts`.
+The supported languages are JavaScript, Python, C++, C, Java, TypeScript, Bash, Lua, Ruby, and PHP. The optional Judge0 CE integration uses the language IDs defined in `frontend/src/languages.ts`.
 
 ## Run locally
 

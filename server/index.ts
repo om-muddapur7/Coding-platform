@@ -24,8 +24,8 @@ const wandboxCompilers: Record<Language, string> = {
   c: "gcc-13.2.0-c",
   java: "openjdk-jdk-21+35",
   ts: "typescript-5.6.2",
-  go: "go-1.24.13",
-  rust: "rust-1.85.1",
+  bash: "bash",
+  lua: "lua-5.4.7",
   ruby: "ruby-3.4.9",
   php: "php-8.3.12",
 };

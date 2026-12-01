@@ -5,8 +5,8 @@ export const languages = {
   c: { name: "C", file: "main.c", id: 50, sample: '#include <stdio.h>\n\nint main(void) {\n    puts("Hello, world!");\n    return 0;\n}\n' },
   java: { name: "Java", file: "Main.java", id: 62, sample: 'class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello, world!");\n    }\n}\n' },
   ts: { name: "TypeScript", file: "main.ts", id: 74, sample: 'const greetingName: string = "world";\n\nconsole.log(`Hello, ${greetingName}!`);\n' },
-  go: { name: "Go", file: "main.go", id: 60, sample: 'package main\n\nimport "fmt"\n\nfunc main() {\n    fmt.Println("Hello, world!")\n}\n' },
-  rust: { name: "Rust", file: "main.rs", id: 73, sample: 'fn main() {\n    println!("Hello, world!");\n}\n' },
+  bash: { name: "Bash", file: "main.sh", id: 46, sample: '#!/usr/bin/env bash\n\nprintf "Hello, world!\\n"\n' },
+  lua: { name: "Lua", file: "main.lua", id: 64, sample: 'local name = "world"\n\nprint("Hello, " .. name .. "!")\n' },
   ruby: { name: "Ruby", file: "main.rb", id: 72, sample: 'name = "world"\nputs "Hello, #{name}!"\n' },
   php: { name: "PHP", file: "main.php", id: 68, sample: '<?php\n\n$name = "world";\necho "Hello, $name!\\n";\n' },
 } as const;
