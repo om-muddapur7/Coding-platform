@@ -91,7 +91,7 @@ Install Node.js 24 and [Bun](https://bun.sh/), then clone and start the upgraded
 git clone --branch upgrade/coding-workspace https://github.com/om-muddapur7/Coding-platform.git
 cd Coding-platform
 npm ci
-bun install --cwd frontend --frozen-lockfile
+npm ci --prefix frontend --ignore-scripts
 npm run dev
 ```
 
