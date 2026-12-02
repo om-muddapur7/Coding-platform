@@ -1,16 +1,27 @@
 # 🚀 Online Code Runner
 
-Online Code Runner is a LeetCode-inspired workspace for writing and running code in ten programming languages. Start from a sample, add standard input, and see program output and errors in the browser.
+Online Code Runner is a LeetCode-inspired workspace for writing, compiling, and running code in ten programming languages. Open a starter program, supply your own input, and see the result without leaving the editor.
 
 **Live app** · [Code Runner](https://om-coding-platform.goofydog.chatgpt.site/) is hosted privately on ChatGPT Sites. The site owner can open it with their ChatGPT account.
 
 ## ✨ Features
 
-- Responsive editor with line numbers and a starter program for each language
-- Drafts saved per language in the current browser
-- Custom standard input and separate **Output** and **Errors** tabs
-- Execution status and a **Ctrl / ⌘ + Enter** shortcut to run code
-- ChatGPT sign-in and sign-out on the hosted app
+- Ten languages, up from C++, JavaScript, and Python in the original version
+- Starter programs, automatic per-language drafts in the current browser, and a reset to the original sample
+- Custom standard input, program output, compiler diagnostics, and runtime errors
+- ChatGPT sign-in and sign-out on the private deployment
+
+## 🎨 Coding Workspace
+
+The redesigned dark workspace places the editor beside the console on wider screens and stacks the panels on smaller screens.
+
+| Panel | What you can do |
+| --- | --- |
+| **Editor** | Choose a language, edit its starter file with line numbers, and use **Reset code** to restore the sample. Switching languages keeps your draft for each one. |
+| **Console** | Follow the run status and switch between **Output** and **Errors**. When a run produces errors and no standard output, the console opens the **Errors** tab automatically. |
+| **Standard input** | Enter the text your program should read during the next run. |
+
+To try the workspace, sign in, keep **JavaScript** selected, and click **Run code**. You can also press **Ctrl+Enter** on Windows or Linux or **⌘+Enter** on macOS while editing. The starter prints `Hello, world!` in **Output**.
 
 ## 💻 Supported Languages
 
@@ -80,7 +91,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). To enable code execution in the loopback preview, set `LOCAL_RUNNER=1` before starting it. This simulates a signed-in session locally.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). To run code locally, start the preview with `LOCAL_RUNNER=1`. If the preview is already running, stop it before restarting with one of the commands below. This setting simulates a signed-in session on your machine.
 
 **PowerShell**
 
