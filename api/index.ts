@@ -1,4 +1,4 @@
-import { apiHandler } from "../server";
+import { apiHandler } from "../server/index.js";
 
 export default {
   fetch(request: Request) {

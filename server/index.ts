@@ -1,5 +1,5 @@
-import { languages, type Language } from "../frontend/src/languages";
-import { authHandler, authReady, readUser, type AuthEnvironment, type User } from "./auth";
+import { languages, type Language } from "../frontend/src/languages.js";
+import { authHandler, authReady, readUser, type AuthEnvironment, type User } from "./auth.js";
 
 type Environment = AuthEnvironment & {
   JUDGE0_URL?: string;

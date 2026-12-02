@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { apiHandler, securityHeaders } from "../server";
+import { apiHandler, securityHeaders } from "../server/index.js";
 
 Bun.serve({
   hostname: "127.0.0.1",
