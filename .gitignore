@@ -2,4 +2,8 @@
 .env
 .env.*
 !.env.example
+/node_modules/
+/.vercel/
 /server/assets.generated.ts
+
+.vercel

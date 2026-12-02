@@ -2,14 +2,14 @@
 
 Online Code Runner is a LeetCode-inspired workspace for writing, compiling, and running code in ten programming languages. Open a starter program, supply your own input, and see the result without leaving the editor.
 
-**Live app** · [Code Runner](https://om-coding-platform.goofydog.chatgpt.site/) is hosted privately on ChatGPT Sites. The site owner can open it with their ChatGPT account.
+Deploy the repository to Vercel and configure a GitHub OAuth app to enable sign-in.
 
 ## ✨ Features
 
 - Ten languages, up from C++, JavaScript, and Python in the original version
 - Starter programs, automatic per-language drafts in the current browser, and a reset to the original sample
 - Custom standard input, program output, compiler diagnostics, and runtime errors
-- ChatGPT sign-in and sign-out on the private deployment
+- GitHub sign-in and sign-out, with an optional username allowlist
 
 ## 🎨 Coding Workspace
 
@@ -41,23 +41,24 @@ To try the workspace, sign in, keep **JavaScript** selected, and click **Run cod
 ## 🛠️ Tech Stack
 
 - **Frontend** · React, TypeScript, CSS, and Bun
-- **Hosting and authentication** · ChatGPT Sites with a Worker that serves the app and its same-origin API
+- **Hosting and authentication** · Vercel static hosting and Node.js Functions, with GitHub sign-in through Auth.js
 - **Code execution** · Wandbox by default, with an optional server-side Judge0 CE integration
 
 ## 🏗️ Architecture
 
 ```text
-ChatGPT Sites
-  └─ Worker serves the React app and GET /api/session
-       └─ Signed-in coding workspace
-            ├─ Browser → Wandbox → Console
-            └─ Browser → POST /api/run → Judge0 CE → Console (optional)
+Vercel hosts the React app
+  ├─ /api/auth/* handles GitHub OAuth and session cookies
+  ├─ /api/session reports sign-in and runner status
+  └─ Signed-in coding workspace
+       ├─ Browser → Wandbox → Console
+       └─ Browser → POST /api/run → Judge0 CE → Console (optional)
 ```
 
 1. Choose a language, edit its starter program, and add any standard input.
 2. Select **Run code** to send the program and its input to the execution provider.
 3. Read the result in the console. With the default Wandbox integration, the browser sends the request directly without creating a permalink.
-4. When Judge0 CE is configured, the Worker checks the signed-in session, submits the program, and polls for the result.
+4. When Judge0 CE is configured, the Vercel Function checks the signed-in session, submits the program, and polls for the result.
 
 ## 📁 Project Structure
 
@@ -71,24 +72,27 @@ ChatGPT Sites
 │   ├── build-site.ts        # Builds the hosted application
 │   └── preview-site.ts      # Runs the local preview
 ├── server/
-│   └── index.ts            # Hosting Worker, session API, and Judge0 integration
+│   ├── auth.ts             # GitHub OAuth and session handling
+│   └── index.ts            # Session API and Judge0 integration
+├── api/index.ts            # Vercel Function entry point
 ├── backend/                # Original Express API and Prisma schema
 ├── worker/                 # Original Redis-backed execution worker
-├── .openai/hosting.json    # ChatGPT Sites hosting configuration
-└── .env.example            # Optional provider settings
+├── vercel.json             # Build output, API routing, and response headers
+└── .env.example            # Authentication and runner settings
 ```
 
 The original Express, PostgreSQL, Prisma, and Redis implementation is kept for reference. The original worker launches programs directly on its machine and is unsuitable for running untrusted submissions.
 
 ## ⚙️ Local Setup
 
-Install [Bun](https://bun.sh/), then clone and start the upgraded branch.
+Install Node.js 24 and [Bun](https://bun.sh/), then clone and start the upgraded branch.
 
 ```sh
 git clone --branch upgrade/coding-workspace https://github.com/om-muddapur7/Coding-platform.git
-cd Coding-platform/frontend
-bun install --frozen-lockfile
-bun run dev
+cd Coding-platform
+npm ci
+bun install --cwd frontend --frozen-lockfile
+npm run dev
 ```
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). To run code locally, start the preview with `LOCAL_RUNNER=1`. If the preview is already running, stop it before restarting with one of the commands below. This setting simulates a signed-in session on your machine.
@@ -97,16 +101,32 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). To run code locally, start 
 
 ```powershell
 $env:LOCAL_RUNNER = "1"
-bun run dev
+npm run dev
 ```
 
 **Bash or Zsh**
 
 ```sh
-LOCAL_RUNNER=1 bun run dev
+LOCAL_RUNNER=1 npm run dev
 ```
 
-Run `bun run build` from `frontend/` to generate the deployment Worker at `dist/server/index.js` in the repository root.
+Run `npm run build` from the repository root to generate the static site in `dist/client`.
+
+## 🚀 Deploy to Vercel
+
+1. Import this GitHub repository in Vercel. Use the repository root and select **Other** as the framework preset. If this work is only on `upgrade/coding-workspace`, deploy that branch or merge it before deploying from `main`. The repository's `vercel.json` supplies the build and output settings.
+2. Once Vercel assigns a stable domain, create a [GitHub OAuth app](https://github.com/settings/developers). Set its homepage to that deployment origin and its authorization callback to the same origin plus `/api/auth/callback/github`.
+3. Add the following variables in **Project Settings → Environment Variables** for the deployment environment and redeploy.
+
+| Variable | Value |
+| --- | --- |
+| `AUTH_URL` | The stable HTTPS deployment origin, such as `https://your-project.vercel.app` |
+| `AUTH_SECRET` | A random secret generated with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"` |
+| `AUTH_GITHUB_ID` | Client ID from the GitHub OAuth app |
+| `AUTH_GITHUB_SECRET` | Client secret from the GitHub OAuth app |
+| `AUTH_GITHUB_ALLOWED_USERS` | Optional comma-separated GitHub usernames that may sign in |
+
+Open the `AUTH_URL` domain for sign-in. Preview domains need their own matching OAuth configuration if sign-in is required there.
 
 ## 🔑 Optional Judge0 Configuration
 

@@ -1,15 +1,22 @@
-import worker from "../dist/server/index.js";
+import { resolve } from "node:path";
+import { apiHandler, securityHeaders } from "../server";
 
-// The preview never trusts identity headers from incoming requests.
 Bun.serve({
   hostname: "127.0.0.1",
   port: 3000,
   async fetch(request) {
-    const headers = new Headers(request.headers);
-    headers.delete("oai-authenticated-user-id");
-    headers.delete("oai-authenticated-user-email");
-    if (process.env.LOCAL_RUNNER === "1") headers.set("oai-authenticated-user-id", "local-preview");
-    return worker.fetch(new Request(request, { headers }), process.env);
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/api/")) {
+      const localUser = process.env.LOCAL_RUNNER === "1" ? { name: "local-preview" } : undefined;
+      return apiHandler(request, process.env, localUser);
+    }
+    if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405 });
+    if (pathname !== "/" && !/^\/[\w.-]+\.(css|js)$/.test(pathname)) return new Response(null, { status: 404 });
+    const file = Bun.file(resolve(import.meta.dir, "../dist/client", pathname === "/" ? "index.html" : pathname.slice(1)));
+    if (!(await file.exists())) return new Response(null, { status: 404 });
+    return new Response(request.method === "HEAD" ? null : file, {
+      headers: { ...securityHeaders, "Content-Type": file.type },
+    });
   },
 });
 

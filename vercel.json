@@ -1,0 +1,49 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci && bun install --cwd frontend --frozen-lockfile",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/client",
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/session",
+      "destination": "/api/index?__route=session"
+    },
+    {
+      "source": "/api/run",
+      "destination": "/api/index?__route=run"
+    },
+    {
+      "source": "/api/auth/:action/github",
+      "destination": "/api/index?__route=auth/:action/github"
+    },
+    {
+      "source": "/api/auth/:action",
+      "destination": "/api/index?__route=auth/:action"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; connect-src 'self' https://wandbox.org; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "same-origin"
+        }
+      ]
+    }
+  ]
+}

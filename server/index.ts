@@ -1,7 +1,7 @@
 import { languages, type Language } from "../frontend/src/languages";
-import { assets } from "./assets.generated";
+import { authHandler, authReady, readUser, type AuthEnvironment, type User } from "./auth";
 
-type Environment = {
+type Environment = AuthEnvironment & {
   JUDGE0_URL?: string;
   JUDGE0_TOKEN?: string;
   JUDGE0_RAPIDAPI_KEY?: string;
@@ -19,8 +19,8 @@ const sourceLimit = 24000;
 const stdinLimit = 8000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const securityHeaders = {
-  "Content-Security-Policy": "default-src 'self'; connect-src 'self' https://wandbox.org; object-src 'none'; base-uri 'none'; form-action 'self'",
+export const securityHeaders = {
+  "Content-Security-Policy": "default-src 'self'; connect-src 'self' https://wandbox.org; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
 };
@@ -165,36 +165,33 @@ async function runJudge0(program: Program, base: URL, env: Environment) {
   }
 }
 
-export default {
-  async fetch(request: Request, env: Environment) {
-    const { pathname } = new URL(request.url);
-    const identity = request.headers.get("oai-authenticated-user-id");
-    const base = providerUrl(env);
+export async function apiHandler(request: Request, env: Environment, localUser?: User) {
+  const url = new URL(request.url);
+  if (url.pathname === "/api/index" || url.pathname === "/api" || url.pathname === "/api/") {
+    const route = url.searchParams.get("__route");
+    if (!route || !/^[a-z]+(?:\/[a-z]+)*$/.test(route)) return json({ error: "Page not found." }, 404);
+    url.pathname = "/api/" + route;
+    url.searchParams.delete("__route");
+    request = new Request(url, request);
+  }
+
+  const { pathname } = url;
+  if (pathname.startsWith("/api/auth/")) return authHandler(request, env);
+
+  const base = providerUrl(env);
+  if (pathname === "/api/session" && request.method === "GET") {
     const ready = !env.JUDGE0_URL || Boolean(base);
-
-    if (pathname === "/api/session" && request.method === "GET") {
-      return json({
-        user: identity ? { email: request.headers.get("oai-authenticated-user-email") } : null,
-        ready,
-        provider: ready ? (base ? "Judge0" : "Wandbox") : null,
-      });
-    }
-    if (pathname === "/api/run" && request.method === "POST") {
-      if (!identity) return json({ error: "Sign in to run code." }, 401);
-      if (!base) return json({ error: "This server requires a Judge0 endpoint for API execution." }, 503);
-      return run(request, base, env);
-    }
-
-    const asset = Object.hasOwn(assets, pathname) ? assets[pathname] : undefined;
-    if (asset && (request.method === "GET" || request.method === "HEAD")) {
-      return new Response(request.method === "HEAD" ? null : asset.body, {
-        headers: {
-          ...securityHeaders,
-          "Content-Type": asset.type,
-          "Cache-Control": pathname === "/" ? "no-cache" : "public, max-age=86400",
-        },
-      });
-    }
-    return json({ error: "Page not found." }, 404);
-  },
-};
+    return json({
+      user: localUser ?? await readUser(request, env),
+      signInAvailable: authReady(request, env),
+      ready,
+      provider: ready ? (base ? "Judge0" : "Wandbox") : null,
+    });
+  }
+  if (pathname === "/api/run" && request.method === "POST") {
+    if (!(localUser ?? await readUser(request, env))) return json({ error: "Sign in to run code." }, 401);
+    if (!base) return json({ error: "This server requires a Judge0 endpoint for API execution." }, 503);
+    return run(request, base, env);
+  }
+  return json({ error: "Page not found." }, 404);
+}

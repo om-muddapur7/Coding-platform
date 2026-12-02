@@ -4,7 +4,7 @@ import { Braces, ChevronDown, CircleCheck, Code2, Keyboard, LogIn, LogOut, Play,
 import { languageKeys, languages, type Language } from "./languages";
 import { runWandbox, type RunResult } from "./wandbox";
 
-type Session = { user: { email: string | null } | null; ready: boolean; provider: string | null };
+type Session = { user: { name: string } | null; signInAvailable: boolean; ready: boolean; provider: string | null };
 
 async function runJudge0(language: Language, code: string, stdin: string): Promise<RunResult> {
   const response = await fetch("/api/run", {
@@ -98,9 +98,9 @@ export function App() {
         <div className="topbar-inner">
           <a className="brand" href="/"><span className="brand-icon"><Code2 size={21} /></span>Code Runner</a>
           {session?.user ? <div className="account">
-            {session.user.email && <span title={session.user.email}>{session.user.email}</span>}
-            <a className="button secondary" href="/signout-with-chatgpt?return_to=%2F" target="_top"><LogOut size={15} /> Sign out</a>
-          </div> : <a className="button secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top"><LogIn size={16} /> Sign in</a>}
+            <span title={session.user.name}>{session.user.name}</span>
+            {session.signInAvailable && <a className="button secondary" href="/api/auth/signout"><LogOut size={15} /> Sign out</a>}
+          </div> : session?.signInAvailable && <a className="button secondary" href="/api/auth/signin"><LogIn size={16} /> Sign in with GitHub</a>}
         </div>
       </header>
 
@@ -188,7 +188,7 @@ export function App() {
 
         <footer className="footer">
           <span>Drafts are saved in this browser.</span>
-          <span role="status">{sessionError ? "Couldn’t load sign-in status." : session && !session.ready ? "Execution service is awaiting setup." : session && !session.user ? "Sign in to run code." : session ? `Runs send code and input to ${session.provider}.` : "Checking connection…"}</span>
+          <span role="status">{sessionError ? "Couldn’t load sign-in status." : session && !session.ready ? "Execution service is awaiting setup." : session && !session.user ? (session.signInAvailable ? "Sign in to run code." : "GitHub sign-in is unavailable on this URL.") : session ? `Runs send code and input to ${session.provider}.` : "Checking connection…"}</span>
         </footer>
       </main>
     </div>
