@@ -1,8 +1,20 @@
-# 🚀 Online Code Runner
+<div align="center">
 
-Online Code Runner is a LeetCode-inspired workspace for writing, compiling, and running code in ten programming languages. Open a starter program, supply your own input, and see the result without leaving the editor.
+# ⚡ Code Runner
 
-Deploy the repository to Vercel, configure Clerk for email sign-in, and connect Supabase for cloud drafts.
+### Write, run, and test code in your browser
+
+Choose from ten languages, start from a working example, and see output and errors alongside your code.
+
+[Live Demo](https://coding-platform-backend-ruby.vercel.app/) • [Report Bug](https://github.com/om-muddapur7/Coding-platform/issues) • [Request Feature](https://github.com/om-muddapur7/Coding-platform/issues)
+
+</div>
+
+---
+
+## 📖 Overview
+
+Code Runner is a browser-based coding workspace for testing snippets and practicing programming. Sign in with email through Clerk, choose a language, and run code with your own input. Each language has a starter program and its own browser draft. When Supabase is configured, you can save a private cloud copy and load it on another device.
 
 ## ✨ Features
 
@@ -41,6 +53,13 @@ To try the workspace, sign in, keep **JavaScript** selected, and click **Run cod
 
 ## 🛠️ Tech Stack
 
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Bun](https://img.shields.io/badge/Bun-231F20?style=for-the-badge&logo=bun&logoColor=white)
+![Clerk](https://img.shields.io/badge/Clerk-6C47FF?style=for-the-badge&logo=clerk&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-181818?style=for-the-badge&logo=supabase&logoColor=3ECF8E)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
+
 - **Frontend** · React, TypeScript, CSS, and Bun
 - **Hosting and authentication** · Vercel static hosting and Node.js Functions with Clerk authentication
 - **Data backend** · Supabase Postgres with per-account row-level security
@@ -48,20 +67,26 @@ To try the workspace, sign in, keep **JavaScript** selected, and click **Run cod
 
 ## 🏗️ Architecture
 
-```text
-Vercel hosts the React app
-  ├─ Clerk manages email sign-in
-  ├─ /api/session returns browser configuration and runner status
-  └─ Signed-in coding workspace
-       ├─ Browser → Supabase → Cloud drafts
-       ├─ Browser → Wandbox → Console
-       └─ Browser → POST /api/run → Judge0 CE → Console (optional)
+```mermaid
+flowchart LR
+    User --> Workspace["React workspace on Vercel"]
+    Workspace <-->|Email sign-in| Clerk
+    Workspace -->|Public app configuration| Session["Vercel /api/session"]
+    Workspace <-->|Private cloud drafts| Supabase["Supabase Postgres with RLS"]
+    Workspace <-->|Default code execution| Wandbox
+    Workspace -->|Optional execution| Runner["Vercel /api/run"]
+    Runner -->|Verify session| Clerk
+    Runner <--> Judge0["Judge0 CE"]
 ```
 
-1. Choose a language, edit its starter program, and add any standard input.
-2. Select **Run code** to send the program and its input to the execution provider.
-3. Read the result in the console. With the default Wandbox integration, the browser sends the request directly without creating a permalink.
-4. When Judge0 CE is configured, the Vercel Function verifies the Clerk session token, submits the program, and polls for the result.
+## ⚡ How It Works
+
+1. Sign in with email to unlock code execution.
+2. Choose a language, edit its starter program, and add any standard input.
+3. Select **Run code**, then read the result in **Output** or **Errors**. Wandbox runs by default and the app does not request a permalink.
+4. Use **Save to cloud** when you want to keep a copy in your account.
+
+With Judge0 CE configured, the Vercel Function verifies the Clerk session token, submits the program, and polls for the result.
 
 ## 📁 Project Structure
 
@@ -71,6 +96,7 @@ Vercel hosts the React app
 │   ├── src/
 │   │   ├── App.tsx          # Editor, console, and sign-in controls
 │   │   ├── languages.ts     # Language metadata and starter programs
+│   │   ├── cloud-drafts.ts  # Supabase requests with Clerk session tokens
 │   │   └── wandbox.ts       # Default execution client
 │   ├── build-site.ts        # Builds the hosted application
 │   └── preview-site.ts      # Runs the local preview
@@ -79,10 +105,11 @@ Vercel hosts the React app
 │   ├── clerk-origin.ts     # Clerk Frontend API origin for the page security policy
 │   └── index.ts            # Session API and Judge0 integration
 ├── api/index.ts            # Vercel Function entry point
+├── supabase/migrations/    # Private draft table and row-level security policies
 ├── backend/                # Original Express API and Prisma schema
 ├── worker/                 # Original Redis-backed execution worker
 ├── vercel.json             # Build output, API routing, and response headers
-└── .env.example            # Authentication and runner settings
+└── .env.example            # Authentication, storage, and runner settings
 ```
 
 The original Express, PostgreSQL, Prisma, and Redis implementation is kept for reference. The original worker launches programs directly on its machine and is unsuitable for running untrusted submissions.
