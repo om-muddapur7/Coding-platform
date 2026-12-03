@@ -2,7 +2,7 @@ import { languages, type Language } from "../frontend/src/languages.js";
 import { hasClerkSession, publishableKey, type AuthEnvironment } from "./auth.js";
 import { publicSupabaseConfig, type SupabaseEnvironment } from "./supabase-config.js";
 
-type Environment = AuthEnvironment & SupabaseEnvironment & {
+type Environment = AuthEnvironment & SupabaseEnvironment & Record<string, string | undefined> & {
   JUDGE0_URL?: string;
   JUDGE0_TOKEN?: string;
   JUDGE0_RAPIDAPI_KEY?: string;
@@ -97,7 +97,7 @@ async function run(request: Request, base: URL, env: Environment) {
   } catch {
     return json({ error: "The request is invalid or too large." }, 400);
   }
-  if (!input || typeof input.language !== "string" || !Object.hasOwn(languages, input.language)
+  if (!input || typeof input.language !== "string" || !Object.prototype.hasOwnProperty.call(languages, input.language)
     || typeof input.code !== "string" || !input.code.trim() || input.code.length > sourceLimit
     || typeof input.stdin !== "string" || input.stdin.length > stdinLimit) {
     return json({ error: "Choose a supported language and enter code within the editor limits." }, 400);
