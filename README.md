@@ -2,14 +2,14 @@
 
 Online Code Runner is a LeetCode-inspired workspace for writing, compiling, and running code in ten programming languages. Open a starter program, supply your own input, and see the result without leaving the editor.
 
-Deploy the repository to Vercel and connect a Clerk application to enable sign-in.
+Deploy the repository to Vercel, configure Clerk for email sign-in, and connect Supabase for cloud drafts.
 
 ## ✨ Features
 
 - Ten languages, up from C++, JavaScript, and Python in the original version
-- Starter programs, automatic per-language drafts in the current browser, and a reset to the original sample
+- Starter programs, per-language browser drafts, and optional cloud copies saved to your account in Supabase
 - Custom standard input, program output, compiler diagnostics, and runtime errors
-- Clerk sign-in and account controls, with OAuth providers configured in Clerk
+- Clerk email sign-in and account controls
 
 ## 🎨 Coding Workspace
 
@@ -18,6 +18,7 @@ The redesigned dark workspace places the editor beside the console on wider scre
 | Panel | What you can do |
 | --- | --- |
 | **Editor** | Choose a language, edit its starter file with line numbers, and use **Reset code** to restore the sample. Switching languages keeps your draft for each one. |
+| **Cloud drafts** | Once signed in, use **Save to cloud** to store a copy of the current language and **Load cloud copy** to retrieve it on another device. |
 | **Console** | Follow the run status and switch between **Output** and **Errors**. When a run produces errors and no standard output, the console opens the **Errors** tab automatically. |
 | **Standard input** | Enter the text your program should read during the next run. |
 
@@ -42,15 +43,17 @@ To try the workspace, sign in, keep **JavaScript** selected, and click **Run cod
 
 - **Frontend** · React, TypeScript, CSS, and Bun
 - **Hosting and authentication** · Vercel static hosting and Node.js Functions with Clerk authentication
+- **Data backend** · Supabase Postgres with per-account row-level security
 - **Code execution** · Wandbox by default, with an optional server-side Judge0 CE integration
 
 ## 🏗️ Architecture
 
 ```text
 Vercel hosts the React app
-  ├─ Clerk manages sign-in and OAuth callbacks
+  ├─ Clerk manages email sign-in
   ├─ /api/session returns browser configuration and runner status
   └─ Signed-in coding workspace
+       ├─ Browser → Supabase → Cloud drafts
        ├─ Browser → Wandbox → Console
        └─ Browser → POST /api/run → Judge0 CE → Console (optional)
 ```
@@ -116,7 +119,7 @@ Run `npm run build` from the repository root to generate the static site in `dis
 ## 🚀 Deploy to Vercel
 
 1. Import this GitHub repository in Vercel. Use the repository root and select **Other** as the framework preset. If this work is only on `upgrade/coding-workspace`, deploy that branch or merge it before deploying from `main`. The repository's `vercel.json` supplies the build and output settings.
-2. In [Clerk Dashboard](https://dashboard.clerk.com/), create or open the Clerk application. Enable **GitHub** or another OAuth provider under **SSO connections**. If Clerk asks for provider credentials, use the callback URL Clerk displays.
+2. In [Clerk Dashboard](https://dashboard.clerk.com/), create or open the Clerk application. Under **User & authentication → Email**, enable email sign-up, email verification at sign-up, and email sign-in with a verification code. Disable GitHub sign-in under **SSO connections** if it was enabled.
 3. Copy the matching Clerk keys from **API keys** into **Vercel → Project Settings → Environment Variables** and redeploy. The secret key stays on the server.
 
 | Variable | Value |
@@ -125,7 +128,15 @@ Run `npm run build` from the repository root to generate the static site in `dis
 | `CLERK_SECRET_KEY` | Clerk secret key for the same instance. |
 | `CLERK_ALLOWED_ORIGINS` | Optional comma-separated origins for the Judge0 API. By default the API uses Vercel's deployment domains or the local preview origins. |
 
-For live Clerk keys, configure the production domain and OAuth connections in Clerk. Configure restricted sign-up or invitations in Clerk if the workspace is for a limited audience. You can test sign-in locally by putting the Clerk development keys in the root `.env.local` and running `npm run dev`.
+For live Clerk keys, configure the production domain in Clerk. Configure restricted sign-up or invitations in Clerk if the workspace is for a limited audience. You can test sign-in locally by putting the Clerk development keys in the root `.env.local` and running `npm run dev`.
+
+## ☁️ Supabase cloud drafts
+
+1. Create or select a Supabase project. Connect the same Clerk instance in **Supabase → Authentication → Third-Party Auth**. Complete [Clerk's Supabase integration](https://supabase.com/docs/guides/auth/third-party/clerk), which enables the `authenticated` role in Clerk session tokens.
+2. Apply [the draft migration](supabase/migrations/20261203000000_code_drafts.sql) in the project's SQL Editor or through your Supabase migrations workflow. Each draft belongs to one Clerk account and language.
+3. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the same Vercel environment as the Clerk keys and redeploy. The browser uses the publishable key and the signed-in user's Clerk token. The page build uses the configured project URL for its Content Security Policy.
+
+Cloud saves are explicit, so edits stay in the current browser until you select **Save to cloud**.
 
 ## 🔑 Optional Judge0 Configuration
 

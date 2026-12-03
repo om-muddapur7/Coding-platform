@@ -1,7 +1,8 @@
 import { languages, type Language } from "../frontend/src/languages.js";
 import { hasClerkSession, publishableKey, type AuthEnvironment } from "./auth.js";
+import { publicSupabaseConfig, type SupabaseEnvironment } from "./supabase-config.js";
 
-type Environment = AuthEnvironment & {
+type Environment = AuthEnvironment & SupabaseEnvironment & {
   JUDGE0_URL?: string;
   JUDGE0_TOKEN?: string;
   JUDGE0_RAPIDAPI_KEY?: string;
@@ -181,6 +182,7 @@ export async function apiHandler(request: Request, env: Environment, localRunner
     const ready = !env.JUDGE0_URL || Boolean(base);
     return json({
       clerkPublishableKey: publishableKey(env),
+      supabase: publicSupabaseConfig(env),
       localRunner,
       ready,
       provider: ready ? (base ? "Judge0" : "Wandbox") : null,

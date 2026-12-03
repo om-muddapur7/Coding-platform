@@ -3,9 +3,16 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ClerkProvider, SignInButton, UserButton, useAuth } from "@clerk/react";
 import { Braces, ChevronDown, CircleCheck, Code2, Keyboard, LogIn, Play, RotateCcw, Terminal, TriangleAlert } from "lucide-react";
 import { languageKeys, languages, type Language } from "./languages";
+import { createCloudDrafts, type CloudDrafts } from "./cloud-drafts";
 import { runWandbox, type RunResult } from "./wandbox";
 
-type Session = { clerkPublishableKey: string | null; localRunner: boolean; ready: boolean; provider: string | null };
+type Session = {
+  clerkPublishableKey: string | null;
+  supabase: { url: string; publishableKey: string } | null;
+  localRunner: boolean;
+  ready: boolean;
+  provider: string | null;
+};
 
 async function runJudge0(language: Language, code: string, stdin: string, getToken?: () => Promise<string | null>): Promise<RunResult> {
   const headers = new Headers({ "Content-Type": "application/json" });
@@ -25,17 +32,21 @@ async function runJudge0(language: Language, code: string, stdin: string, getTok
   return result;
 }
 
-function readDraft(language: Language) {
+function draftKey(language: Language, owner?: string) {
+  return owner ? `code-runner:draft:${owner}:${language}` : `code-runner:draft:${language}`;
+}
+
+function readDraft(language: Language, owner?: string) {
   try {
-    return localStorage.getItem(`code-runner:draft:${language}`) ?? languages[language].sample;
+    return localStorage.getItem(draftKey(language, owner)) ?? languages[language].sample;
   } catch {
     return languages[language].sample;
   }
 }
 
-function saveDraft(language: Language, value: string) {
+function saveDraft(language: Language, value: string, owner?: string) {
   try {
-    localStorage.setItem(`code-runner:draft:${language}`, value);
+    localStorage.setItem(draftKey(language, owner), value);
   } catch {
     // The current editor contents are still kept in memory.
   }
@@ -70,41 +81,86 @@ export function App() {
 }
 
 function ClerkWorkspace({ session }: { session: Session }) {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken, userId } = useAuth();
+  const draftOwner = isSignedIn ? userId ?? undefined : undefined;
+  const cloud = draftOwner && session.supabase ? createCloudDrafts(session.supabase, getToken) : undefined;
   const account = isLoaded ? (isSignedIn ? <UserButton /> : (
     <SignInButton mode="modal">
       <button className="button secondary"><LogIn size={16} /> Sign in</button>
     </SignInButton>
   )) : null;
-  return <Workspace session={session} signedIn={Boolean(isSignedIn)} getToken={getToken}
-    authMessage={isLoaded ? "Sign in to run code." : "Loading sign-in…"} account={account} />;
+  return <Workspace key={draftOwner ?? "guest"} session={session} signedIn={Boolean(isSignedIn)} getToken={getToken}
+    authMessage={isLoaded ? "Sign in to run code." : "Loading sign-in…"} account={account}
+    draftOwner={draftOwner} cloud={cloud} />;
 }
 
-function Workspace({ session, signedIn, getToken, authMessage, account }: {
+function Workspace({ session, signedIn, getToken, authMessage, account, draftOwner, cloud }: {
   session: Session | null;
   signedIn: boolean;
   getToken?: () => Promise<string | null>;
   authMessage: string;
   account?: ReactNode;
+  draftOwner?: string;
+  cloud?: CloudDrafts;
 }) {
   const [language, setLanguage] = useState<Language>("js");
   const [drafts, setDrafts] = useState(() => Object.fromEntries(
-    languageKeys.map((key) => [key, readDraft(key)]),
+    languageKeys.map((key) => [key, readDraft(key, draftOwner)]),
   ) as Record<Language, string>);
   const [stdin, setStdin] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState("");
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudMessage, setCloudMessage] = useState("");
   const [tab, setTab] = useState<"output" | "errors">("output");
   const editor = useRef<HTMLTextAreaElement>(null);
   const lineNumbers = useRef<HTMLDivElement>(null);
   const running = useRef(false);
+  const cloudRequest = useRef(false);
   const code = drafts[language];
   const lines = code.split("\n").length;
 
   function updateCode(value: string) {
     setDrafts((previous) => ({ ...previous, [language]: value }));
-    saveDraft(language, value);
+    saveDraft(language, value, draftOwner);
+  }
+
+  async function manageCloudDraft(action: "save" | "load") {
+    if (!cloud || cloudRequest.current) return;
+    cloudRequest.current = true;
+    setCloudBusy(true);
+    setCloudMessage("");
+    try {
+      if (action === "save") {
+        await cloud.save(language, code);
+        setCloudMessage(`Saved ${languages[language].file} to your account.`);
+        return;
+      }
+      const saved = await cloud.load(language);
+      if (saved === null) {
+        setCloudMessage("No cloud copy for this language yet.");
+        return;
+      }
+      const current = editor.current?.value;
+      if (current === undefined) return;
+      if (current === saved) {
+        setCloudMessage("Your browser draft matches the cloud copy.");
+        return;
+      }
+      if (current !== languages[language].sample && !window.confirm("Replace this browser draft with your cloud copy?")) {
+        setCloudMessage("Kept your browser draft.");
+        return;
+      }
+      updateCode(saved);
+      setCloudMessage(`Loaded ${languages[language].file} from your account.`);
+    } catch (problem) {
+      setCloudMessage(problem instanceof Error && problem.name === "Error"
+        ? problem.message : "The cloud draft request didn’t finish. Try again.");
+    } finally {
+      cloudRequest.current = false;
+      setCloudBusy(false);
+    }
   }
 
   async function runCode() {
@@ -150,11 +206,12 @@ function Workspace({ session, signedIn, getToken, authMessage, account }: {
             <div className="panel-header">
               <h2 id="editor-heading"><Braces size={18} /> Editor</h2>
               <div className="select-wrap">
-                <select aria-label="Programming language" value={language} disabled={busy}
+                <select aria-label="Programming language" value={language} disabled={busy || cloudBusy}
                   onChange={(event) => {
                     setLanguage(event.target.value as Language);
                     setResult(null);
                     setError("");
+                    setCloudMessage("");
                     setTab("output");
                   }}>
                   {languageKeys.map((key) => <option key={key} value={key}>{languages[key].name}</option>)}
@@ -178,13 +235,17 @@ function Workspace({ session, signedIn, getToken, authMessage, account }: {
                 }} />
             </div>
             <div className="editor-footer">
-              <button className="button quiet" disabled={busy || code === languages[language].sample}
+              <button className="button quiet" disabled={busy || cloudBusy || code === languages[language].sample}
                 onClick={() => {
                   if (window.confirm("Replace this draft with the starter code?")) {
                     updateCode(languages[language].sample);
                     editor.current?.focus();
                   }
                 }}><RotateCcw size={15} /> Reset code</button>
+              {cloud && <div className="run-actions">
+                <button className="button quiet" disabled={cloudBusy} onClick={() => void manageCloudDraft("save")}>Save to cloud</button>
+                <button className="button quiet" disabled={cloudBusy} onClick={() => void manageCloudDraft("load")}>Load cloud copy</button>
+              </div>}
               <div className="run-actions">
                 <span className="shortcut"><Keyboard size={16} /> <kbd>Ctrl / ⌘ + Enter</kbd></span>
                 <button className="button primary" disabled={!canRun} onClick={() => void runCode()}><Play size={16} fill="currentColor" /> {busy ? "Running…" : "Run code"}</button>
@@ -222,7 +283,7 @@ function Workspace({ session, signedIn, getToken, authMessage, account }: {
         </div>
 
         <footer className="footer">
-          <span>Drafts are saved in this browser.</span>
+          <span aria-live="polite">{cloudMessage || (cloudBusy ? "Working with your cloud draft…" : "Drafts are saved in this browser.")}</span>
           <span role="status">{session && !session.ready ? "Execution service is awaiting setup." : signedIn && session ? `Runs send code and input to ${session.provider}.` : authMessage}</span>
         </footer>
       </main>
