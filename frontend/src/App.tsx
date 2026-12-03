@@ -1,15 +1,22 @@
 import "./index.css";
-import { useEffect, useRef, useState } from "react";
-import { Braces, ChevronDown, CircleCheck, Code2, Keyboard, LogIn, LogOut, Play, RotateCcw, Terminal, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ClerkProvider, SignInButton, UserButton, useAuth } from "@clerk/react";
+import { Braces, ChevronDown, CircleCheck, Code2, Keyboard, LogIn, Play, RotateCcw, Terminal, TriangleAlert } from "lucide-react";
 import { languageKeys, languages, type Language } from "./languages";
 import { runWandbox, type RunResult } from "./wandbox";
 
-type Session = { user: { name: string } | null; signInAvailable: boolean; ready: boolean; provider: string | null };
+type Session = { clerkPublishableKey: string | null; localRunner: boolean; ready: boolean; provider: string | null };
 
-async function runJudge0(language: Language, code: string, stdin: string): Promise<RunResult> {
+async function runJudge0(language: Language, code: string, stdin: string, getToken?: () => Promise<string | null>): Promise<RunResult> {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (getToken) {
+    const token = await getToken();
+    if (!token) throw new Error("Sign in again to run code.");
+    headers.set("Authorization", `Bearer ${token}`);
+  }
   const response = await fetch("/api/run", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ language, code, stdin }),
     signal: AbortSignal.timeout(24_000),
   });
@@ -35,22 +42,8 @@ function saveDraft(language: Language, value: string) {
 }
 
 export function App() {
-  const [language, setLanguage] = useState<Language>("js");
-  const [drafts, setDrafts] = useState(() => Object.fromEntries(
-    languageKeys.map((key) => [key, readDraft(key)]),
-  ) as Record<Language, string>);
-  const [stdin, setStdin] = useState("");
   const [session, setSession] = useState<Session | null>(null);
   const [sessionError, setSessionError] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<RunResult | null>(null);
-  const [error, setError] = useState("");
-  const [tab, setTab] = useState<"output" | "errors">("output");
-  const editor = useRef<HTMLTextAreaElement>(null);
-  const lineNumbers = useRef<HTMLDivElement>(null);
-  const running = useRef(false);
-  const code = drafts[language];
-  const lines = code.split("\n").length;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,20 +57,65 @@ export function App() {
     return () => controller.abort();
   }, []);
 
+  if (session?.clerkPublishableKey && !session.localRunner) {
+    return (
+      <ClerkProvider publishableKey={session.clerkPublishableKey} telemetry={{ disabled: true }}
+        afterSignOutUrl="/" signInFallbackRedirectUrl="/" signUpFallbackRedirectUrl="/">
+        <ClerkWorkspace session={session} />
+      </ClerkProvider>
+    );
+  }
+  return <Workspace session={session} signedIn={Boolean(session?.localRunner)}
+    authMessage={sessionError ? "Couldn’t load sign-in status." : session ? "Clerk sign-in is awaiting setup." : "Checking connection…"} />;
+}
+
+function ClerkWorkspace({ session }: { session: Session }) {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const account = isLoaded ? (isSignedIn ? <UserButton /> : (
+    <SignInButton mode="modal">
+      <button className="button secondary"><LogIn size={16} /> Sign in</button>
+    </SignInButton>
+  )) : null;
+  return <Workspace session={session} signedIn={Boolean(isSignedIn)} getToken={getToken}
+    authMessage={isLoaded ? "Sign in to run code." : "Loading sign-in…"} account={account} />;
+}
+
+function Workspace({ session, signedIn, getToken, authMessage, account }: {
+  session: Session | null;
+  signedIn: boolean;
+  getToken?: () => Promise<string | null>;
+  authMessage: string;
+  account?: ReactNode;
+}) {
+  const [language, setLanguage] = useState<Language>("js");
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(
+    languageKeys.map((key) => [key, readDraft(key)]),
+  ) as Record<Language, string>);
+  const [stdin, setStdin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState<"output" | "errors">("output");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const lineNumbers = useRef<HTMLDivElement>(null);
+  const running = useRef(false);
+  const code = drafts[language];
+  const lines = code.split("\n").length;
+
   function updateCode(value: string) {
     setDrafts((previous) => ({ ...previous, [language]: value }));
     saveDraft(language, value);
   }
 
   async function runCode() {
-    if (running.current || !session?.user || !session.ready || !code.trim()) return;
+    if (running.current || !signedIn || !session?.ready || !code.trim()) return;
     running.current = true;
     setBusy(true);
     setError("");
     setResult(null);
     setTab("output");
     try {
-      const data = await (session.provider === "Wandbox" ? runWandbox : runJudge0)(language, code, stdin);
+      const data = await (session.provider === "Wandbox" ? runWandbox(language, code, stdin) : runJudge0(language, code, stdin, getToken));
       setResult(data);
       if (!data.stdout && data.stderr) setTab("errors");
     } catch (problem) {
@@ -90,17 +128,14 @@ export function App() {
   }
 
   const output = result?.[tab === "output" ? "stdout" : "stderr"];
-  const canRun = Boolean(session?.user && session.ready && code.trim() && !busy);
+  const canRun = Boolean(signedIn && session?.ready && code.trim() && !busy);
 
   return (
     <div className="app">
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href="/"><span className="brand-icon"><Code2 size={21} /></span>Code Runner</a>
-          {session?.user ? <div className="account">
-            <span title={session.user.name}>{session.user.name}</span>
-            {session.signInAvailable && <a className="button secondary" href="/api/auth/signout"><LogOut size={15} /> Sign out</a>}
-          </div> : session?.signInAvailable && <a className="button secondary" href="/api/auth/signin"><LogIn size={16} /> Sign in with GitHub</a>}
+          {account}
         </div>
       </header>
 
@@ -188,7 +223,7 @@ export function App() {
 
         <footer className="footer">
           <span>Drafts are saved in this browser.</span>
-          <span role="status">{sessionError ? "Couldn’t load sign-in status." : session && !session.ready ? "Execution service is awaiting setup." : session && !session.user ? (session.signInAvailable ? "Sign in to run code." : "GitHub sign-in is unavailable on this URL.") : session ? `Runs send code and input to ${session.provider}.` : "Checking connection…"}</span>
+          <span role="status">{session && !session.ready ? "Execution service is awaiting setup." : signedIn && session ? `Runs send code and input to ${session.provider}.` : authMessage}</span>
         </footer>
       </main>
     </div>

@@ -2,14 +2,14 @@
 
 Online Code Runner is a LeetCode-inspired workspace for writing, compiling, and running code in ten programming languages. Open a starter program, supply your own input, and see the result without leaving the editor.
 
-Deploy the repository to Vercel and configure a GitHub OAuth app to enable sign-in.
+Deploy the repository to Vercel and connect a Clerk application to enable sign-in.
 
 ## ✨ Features
 
 - Ten languages, up from C++, JavaScript, and Python in the original version
 - Starter programs, automatic per-language drafts in the current browser, and a reset to the original sample
 - Custom standard input, program output, compiler diagnostics, and runtime errors
-- GitHub sign-in and sign-out, with an optional username allowlist
+- Clerk sign-in and account controls, with OAuth providers configured in Clerk
 
 ## 🎨 Coding Workspace
 
@@ -41,15 +41,15 @@ To try the workspace, sign in, keep **JavaScript** selected, and click **Run cod
 ## 🛠️ Tech Stack
 
 - **Frontend** · React, TypeScript, CSS, and Bun
-- **Hosting and authentication** · Vercel static hosting and Node.js Functions, with GitHub sign-in through Auth.js
+- **Hosting and authentication** · Vercel static hosting and Node.js Functions with Clerk authentication
 - **Code execution** · Wandbox by default, with an optional server-side Judge0 CE integration
 
 ## 🏗️ Architecture
 
 ```text
 Vercel hosts the React app
-  ├─ /api/auth/* handles GitHub OAuth and session cookies
-  ├─ /api/session reports sign-in and runner status
+  ├─ Clerk manages sign-in and OAuth callbacks
+  ├─ /api/session returns browser configuration and runner status
   └─ Signed-in coding workspace
        ├─ Browser → Wandbox → Console
        └─ Browser → POST /api/run → Judge0 CE → Console (optional)
@@ -58,7 +58,7 @@ Vercel hosts the React app
 1. Choose a language, edit its starter program, and add any standard input.
 2. Select **Run code** to send the program and its input to the execution provider.
 3. Read the result in the console. With the default Wandbox integration, the browser sends the request directly without creating a permalink.
-4. When Judge0 CE is configured, the Vercel Function checks the signed-in session, submits the program, and polls for the result.
+4. When Judge0 CE is configured, the Vercel Function verifies the Clerk session token, submits the program, and polls for the result.
 
 ## 📁 Project Structure
 
@@ -72,7 +72,8 @@ Vercel hosts the React app
 │   ├── build-site.ts        # Builds the hosted application
 │   └── preview-site.ts      # Runs the local preview
 ├── server/
-│   ├── auth.ts             # GitHub OAuth and session handling
+│   ├── auth.ts             # Clerk session verification
+│   ├── clerk-origin.ts     # Clerk Frontend API origin for the page security policy
 │   └── index.ts            # Session API and Judge0 integration
 ├── api/index.ts            # Vercel Function entry point
 ├── backend/                # Original Express API and Prisma schema
@@ -115,18 +116,16 @@ Run `npm run build` from the repository root to generate the static site in `dis
 ## 🚀 Deploy to Vercel
 
 1. Import this GitHub repository in Vercel. Use the repository root and select **Other** as the framework preset. If this work is only on `upgrade/coding-workspace`, deploy that branch or merge it before deploying from `main`. The repository's `vercel.json` supplies the build and output settings.
-2. Once Vercel assigns a stable domain, create a [GitHub OAuth app](https://github.com/settings/developers). Set its homepage to that deployment origin and its authorization callback to the same origin plus `/api/auth/callback/github`.
-3. Add the following variables in **Project Settings → Environment Variables** for the deployment environment and redeploy.
+2. In [Clerk Dashboard](https://dashboard.clerk.com/), create or open the Clerk application. Enable **GitHub** or another OAuth provider under **SSO connections**. If Clerk asks for provider credentials, use the callback URL Clerk displays.
+3. Copy the matching Clerk keys from **API keys** into **Vercel → Project Settings → Environment Variables** and redeploy. The secret key stays on the server.
 
 | Variable | Value |
 | --- | --- |
-| `AUTH_URL` | The stable HTTPS deployment origin, such as `https://your-project.vercel.app` |
-| `AUTH_SECRET` | A random secret generated with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"` |
-| `AUTH_GITHUB_ID` | Client ID from the GitHub OAuth app |
-| `AUTH_GITHUB_SECRET` | Client secret from the GitHub OAuth app |
-| `AUTH_GITHUB_ALLOWED_USERS` | Optional comma-separated GitHub usernames that may sign in |
+| `CLERK_PUBLISHABLE_KEY` | Clerk publishable key. It determines the Frontend API host allowed by the browser. |
+| `CLERK_SECRET_KEY` | Clerk secret key for the same instance. |
+| `CLERK_ALLOWED_ORIGINS` | Optional comma-separated origins for the Judge0 API. By default the API uses Vercel's deployment domains or the local preview origins. |
 
-Open the `AUTH_URL` domain for sign-in. Preview domains need their own matching OAuth configuration if sign-in is required there.
+For live Clerk keys, configure the production domain and OAuth connections in Clerk. Configure restricted sign-up or invitations in Clerk if the workspace is for a limited audience. You can test sign-in locally by putting the Clerk development keys in the root `.env.local` and running `npm run dev`.
 
 ## 🔑 Optional Judge0 Configuration
 

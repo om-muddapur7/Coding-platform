@@ -1,21 +1,5 @@
-# bun-react-tailwind-shadcn-template
+# Code Runner frontend
 
-To install dependencies:
+The React editor, console, and Clerk sign-in UI live in `src/`.
 
-```bash
-bun install
-```
-
-To start a development server:
-
-```bash
-bun dev
-```
-
-To run for production:
-
-```bash
-bun start
-```
-
-This project was created using `bun init` in bun v1.3.14. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+Follow the [root README](../README.md#-local-setup) to install the locked dependencies and run the editor locally.

@@ -1,5 +1,6 @@
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { clerkFrontendOrigin } from "../server/clerk-origin.js";
 
 const outputDirectory = resolve(import.meta.dir, "../dist/client");
 await rm(outputDirectory, { recursive: true, force: true });
@@ -11,4 +12,23 @@ const client = await Bun.build({
   outdir: outputDirectory,
 });
 if (!client.success) throw new AggregateError(client.logs, "Could not build the frontend");
+
+const clerk = clerkFrontendOrigin(process.env.CLERK_PUBLISHABLE_KEY?.trim());
+const policy = [
+  "default-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  clerk ? `connect-src 'self' https://wandbox.org ${clerk} https://img.clerk.com https://*.protect.clerk.com:*` : "connect-src 'self' https://wandbox.org",
+  ...(clerk ? [
+    `script-src 'self' ${clerk} https://challenges.cloudflare.com https://*.protect.clerk.com`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' https://img.clerk.com data:",
+    "worker-src 'self' blob:",
+    "frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com",
+  ] : []),
+].join("; ");
+const entry = resolve(outputDirectory, "index.html");
+const html = await readFile(entry, "utf8");
+await writeFile(entry, html.replace("<head>", `<head>\n  <meta http-equiv="Content-Security-Policy" content="${policy}">`));
 console.log("Built dist/client");

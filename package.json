@@ -10,6 +10,6 @@
     "dev": "bun run build && bun frontend/preview-site.ts"
   },
   "dependencies": {
-    "@auth/core": "0.41.3"
+    "@clerk/backend": "3.35.1"
   }
 }

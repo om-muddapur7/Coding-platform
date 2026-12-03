@@ -17,23 +17,15 @@
     {
       "source": "/api/run",
       "destination": "/api/index?__route=run"
-    },
-    {
-      "source": "/api/auth/:action/github",
-      "destination": "/api/index?__route=auth/:action/github"
-    },
-    {
-      "source": "/api/auth/:action",
-      "destination": "/api/index?__route=auth/:action"
     }
   ],
   "headers": [
     {
-      "source": "/",
+      "source": "/(.*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; connect-src 'self' https://wandbox.org; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          "value": "frame-ancestors 'none'"
         },
         {
           "key": "X-Content-Type-Options",

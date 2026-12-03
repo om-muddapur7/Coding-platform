@@ -7,8 +7,7 @@ Bun.serve({
   async fetch(request) {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith("/api/")) {
-      const localUser = process.env.LOCAL_RUNNER === "1" ? { name: "local-preview" } : undefined;
-      return apiHandler(request, process.env, localUser);
+      return apiHandler(request, process.env, process.env.LOCAL_RUNNER === "1");
     }
     if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405 });
     if (pathname !== "/" && !/^\/[\w.-]+\.(css|js)$/.test(pathname)) return new Response(null, { status: 404 });
