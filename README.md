@@ -1,93 +1,67 @@
 # 🚀 Online Code Runner
 
-A full-stack online code execution platform inspired by LeetCode that allows users to write, compile, execute, and view the output of code in multiple programming languages.
+Online Code Runner is a LeetCode-inspired workspace for writing, compiling, and running code in ten programming languages. Open a starter program, supply your own input, and see the result without leaving the editor.
 
----
+Deploy the repository to Vercel, configure Clerk for email sign-in, and connect Supabase for cloud drafts.
 
 ## ✨ Features
 
-* 📝 Interactive code editor
-* ⚡ Real-time code execution
-* 💻 Supports multiple languages
+- Ten languages, up from C++, JavaScript, and Python in the original version
+- Starter programs, per-language browser drafts, and optional cloud copies saved to your account in Supabase
+- Custom standard input, program output, compiler diagnostics, and runtime errors
+- Clerk email sign-in and account controls
 
-  * C++
-  * JavaScript
-  * Python
-* 📊 Submission status tracking
-* 📤 Asynchronous job processing using Redis
-* ⚙️ Background worker for code compilation and execution
-* 🗄️ Stores submissions in PostgreSQL using Prisma
-* 🔄 Live polling until execution completes
-* 🎨 Clean and responsive UI
+## 🎨 Coding Workspace
 
----
+The redesigned dark workspace places the editor beside the console on wider screens and stacks the panels on smaller screens.
+
+| Panel | What you can do |
+| --- | --- |
+| **Editor** | Choose a language, edit its starter file with line numbers, and use **Reset code** to restore the sample. Switching languages keeps your draft for each one. |
+| **Cloud drafts** | Once signed in, use **Save to cloud** to store a copy of the current language and **Load cloud copy** to retrieve it on another device. |
+| **Console** | Follow the run status and switch between **Output** and **Errors**. When a run produces errors and no standard output, the console opens the **Errors** tab automatically. |
+| **Standard input** | Enter the text your program should read during the next run. |
+
+To try the workspace, sign in, keep **JavaScript** selected, and click **Run code**. You can also press **Ctrl+Enter** on Windows or Linux or **⌘+Enter** on macOS while editing. The starter prints `Hello, world!` in **Output**.
+
+## 💻 Supported Languages
+
+| Language | Default compiler or runtime |
+| --- | --- |
+| Bash | Bash |
+| C | GCC |
+| C++ | GCC |
+| Java | OpenJDK |
+| JavaScript | Node.js |
+| Lua | Lua |
+| PHP | PHP |
+| Python | CPython |
+| Ruby | Ruby |
+| TypeScript | TypeScript |
 
 ## 🛠️ Tech Stack
 
-### Frontend
-
-* React
-* TypeScript
-* Bun
-* Axios
-* Tailwind CSS
-* shadcn/ui
-
-### Backend
-
-* Node.js
-* Express
-* Prisma ORM
-* PostgreSQL (Neon)
-* Redis (Upstash)
-
-### Worker
-
-* Node.js
-* Redis Queue
-* Child Process API
-* g++
-* Python
-* Node Runtime
-
----
+- **Frontend** · React, TypeScript, CSS, and Bun
+- **Hosting and authentication** · Vercel static hosting and Node.js Functions with Clerk authentication
+- **Data backend** · Supabase Postgres with per-account row-level security
+- **Code execution** · Wandbox by default, with an optional server-side Judge0 CE integration
 
 ## 🏗️ Architecture
 
 ```text
-            User
-              │
-              ▼
-      React Frontend
-              │
-     POST /submission
-              │
-              ▼
-      Express Backend
-              │
-   Store Submission (Prisma)
-              │
-      Push Job to Redis
-              │
-              ▼
-        Redis Queue
-              │
-              ▼
-      Background Worker
-              │
-     Compile / Execute Code
-              │
-              ▼
-     Update PostgreSQL
-              │
-              ▼
-      Frontend Polling
-              │
-              ▼
-      Display Result
+Vercel hosts the React app
+  ├─ Clerk manages email sign-in
+  ├─ /api/session returns browser configuration and runner status
+  └─ Signed-in coding workspace
+       ├─ Browser → Supabase → Cloud drafts
+       ├─ Browser → Wandbox → Console
+       └─ Browser → POST /api/run → Judge0 CE → Console (optional)
 ```
 
----
+1. Choose a language, edit its starter program, and add any standard input.
+2. Select **Run code** to send the program and its input to the execution provider.
+3. Read the result in the console. With the default Wandbox integration, the browser sends the request directly without creating a permalink.
+4. When Judge0 CE is configured, the Vercel Function verifies the Clerk session token, submits the program, and polls for the result.
 
 ## 📁 Project Structure
 
@@ -95,143 +69,99 @@ A full-stack online code execution platform inspired by LeetCode that allows use
 .
 ├── frontend/
 │   ├── src/
-│   ├── components/
-│   └── App.tsx
-│
-├── backend/
-│   ├── prisma/
-│   ├── routes/
-│   ├── controllers/
-│   └── index.ts
-│
-├── worker/
-│   ├── code/
-│   ├── db.ts
-│   └── index.ts
-│
-└── README.md
+│   │   ├── App.tsx          # Editor, console, and sign-in controls
+│   │   ├── languages.ts     # Language metadata and starter programs
+│   │   └── wandbox.ts       # Default execution client
+│   ├── build-site.ts        # Builds the hosted application
+│   └── preview-site.ts      # Runs the local preview
+├── server/
+│   ├── auth.ts             # Clerk session verification
+│   ├── clerk-origin.ts     # Clerk Frontend API origin for the page security policy
+│   └── index.ts            # Session API and Judge0 integration
+├── api/index.ts            # Vercel Function entry point
+├── backend/                # Original Express API and Prisma schema
+├── worker/                 # Original Redis-backed execution worker
+├── vercel.json             # Build output, API routing, and response headers
+└── .env.example            # Authentication and runner settings
 ```
 
----
+The original Express, PostgreSQL, Prisma, and Redis implementation is kept for reference. The original worker launches programs directly on its machine and is unsuitable for running untrusted submissions.
 
-## ⚙️ Installation
+## ⚙️ Local Setup
 
-### Clone the repository
+Install Node.js 24 and [Bun](https://bun.sh/), then clone and start the upgraded branch.
 
-```bash
-git clone https://github.com/your-username/online-code-runner.git
-cd online-code-runner
+```sh
+git clone --branch upgrade/coding-workspace https://github.com/om-muddapur7/Coding-platform.git
+cd Coding-platform
+npm ci
+npm ci --prefix frontend --ignore-scripts
+npm run dev
 ```
 
----
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). To run code locally, start the preview with `LOCAL_RUNNER=1`. If the preview is already running, stop it before restarting with one of the commands below. This setting simulates a signed-in session on your machine.
 
-### Backend
+**PowerShell**
 
-```bash
-cd backend
-
-bun install
-
-bunx prisma generate
-
-bunx prisma migrate dev
-
-bun run index.ts
+```powershell
+$env:LOCAL_RUNNER = "1"
+npm run dev
 ```
 
----
+**Bash or Zsh**
 
-### Worker
-
-```bash
-cd worker
-
-bun install
-
-bun run index.ts
+```sh
+LOCAL_RUNNER=1 npm run dev
 ```
 
----
+Run `npm run build` from the repository root to generate the static site in `dist/client`.
 
-### Frontend
+## 🚀 Deploy to Vercel
 
-```bash
-cd frontend
+1. Import this GitHub repository in Vercel. Use the repository root and select **Other** as the framework preset. If this work is only on `upgrade/coding-workspace`, deploy that branch or merge it before deploying from `main`. The repository's `vercel.json` supplies the build and output settings.
+2. In [Clerk Dashboard](https://dashboard.clerk.com/), create or open the Clerk application. Under **User & authentication → Email**, enable email sign-up, email verification at sign-up, and email sign-in with a verification code. Disable GitHub sign-in under **SSO connections** if it was enabled.
+3. Copy the matching Clerk keys from **API keys** into **Vercel → Project Settings → Environment Variables** and redeploy. The secret key stays on the server.
 
-bun install
+| Variable | Value |
+| --- | --- |
+| `CLERK_PUBLISHABLE_KEY` | Clerk publishable key. It determines the Frontend API host allowed by the browser. |
+| `CLERK_SECRET_KEY` | Clerk secret key for the same instance. |
+| `CLERK_ALLOWED_ORIGINS` | Optional comma-separated origins for the Judge0 API. By default the API uses Vercel's deployment domains or the local preview origins. |
 
-bun dev
-```
+For live Clerk keys, configure the production domain in Clerk. Configure restricted sign-up or invitations in Clerk if the workspace is for a limited audience. You can test sign-in locally by putting the Clerk development keys in the root `.env.local` and running `npm run dev`.
 
----
+## ☁️ Supabase cloud drafts
 
-## 🔑 Environment Variables
+1. Create or select a Supabase project. Connect the same Clerk instance in **Supabase → Authentication → Third-Party Auth**. Complete [Clerk's Supabase integration](https://supabase.com/docs/guides/auth/third-party/clerk), which enables the `authenticated` role in Clerk session tokens.
+2. Apply [the draft migration](supabase/migrations/20261203000000_code_drafts.sql) in the project's SQL Editor or through your Supabase migrations workflow. Each draft belongs to one Clerk account and language.
+3. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the same Vercel environment as the Clerk keys and redeploy. The browser uses the publishable key and the signed-in user's Clerk token. The page build uses the configured project URL for its Content Security Policy.
 
-### Backend
+Cloud saves are explicit, so edits stay in the current browser until you select **Save to cloud**.
 
-```env
-DATABASE_URL=your_neon_database_url
+## 🔑 Optional Judge0 Configuration
 
-REDIS_URL=your_upstash_redis_url
-```
+The default Wandbox integration requires no API key. To use a dedicated [Judge0 CE](https://ce.judge0.com/) service, set the following in the hosted site's runtime environment. For local testing, set them in your shell before starting the preview.
 
----
+| Variable | Purpose |
+| --- | --- |
+| `JUDGE0_URL` | HTTPS base URL of the Judge0 CE service |
+| `JUDGE0_TOKEN` | Authentication token if required by your Judge0 instance |
+| `JUDGE0_RAPIDAPI_KEY` | API key if using Judge0 through RapidAPI |
 
-## Supported Languages
+Drafts stay in the current browser. Running a program sends its code and standard input to the selected provider.
 
-| Language   | Compiler / Runtime |
-| ---------- | ------------------ |
-| C++        | g++                |
-| JavaScript | Node.js            |
-| Python     | Python             |
+## 🔮 Future Improvements
 
----
+- Saved submission history
+- Syntax highlighting and multiple-file editing
+- Test case management and judging against hidden cases
+- Leaderboards
 
-## Workflow
-
-1. User writes code.
-2. Frontend sends the code to the backend.
-3. Backend creates a submission record.
-4. Submission is pushed into Redis.
-5. Worker consumes the job.
-6. Worker compiles (if required) and executes the program.
-7. Output and status are stored in PostgreSQL.
-8. Frontend continuously polls until execution completes.
-9. Output is displayed in the terminal panel.
-
----
-
-## Future Improvements
-
-* Docker-based sandboxing
-* Time Limit Exceeded (TLE)
-* Memory Limit Exceeded (MLE)
-* Runtime Error detection
-* Custom test cases
-* Multiple file support
-* User authentication
-* Submission history
-* Leaderboard
-* Code templates
-* Syntax highlighting with Monaco Editor
-* Judge against hidden test cases
-
----
-
-## Screenshots
-
-<img width="1752" height="891" alt="image" src="https://github.com/user-attachments/assets/d1681777-d2ce-4070-a33a-9836b87bbdf4" />
-
-
----
-
-## License
+## 📄 License
 
 This project is licensed under the MIT License.
 
----
-
-## Author
+## 👤 Author
 
 **Om Muddapur**
 
